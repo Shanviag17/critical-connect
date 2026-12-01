@@ -10,6 +10,7 @@ import { db } from "../firebase";
 import { createMission } from "../api/missions";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase";
+import { useAuth } from "../context/AuthContext";
 
 export default function RescueDashboard() {
   const navigate = useNavigate();
@@ -24,10 +25,12 @@ export default function RescueDashboard() {
   const [missions, setMissions] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  const { logout: signOutUser } = useAuth();
+
   // logout
-  const logout = () => {
-    localStorage.removeItem("role");
-    navigate("/");
+  const logout = async () => {
+    await signOutUser();
+    navigate("/", { replace: true });
   };
 
   // CREATE MISSION (IMPROVED + UNIQUE)

@@ -1,0 +1,65 @@
+rules_version = '2';
+
+// Deploy with:  firebase deploy --only firestore:rules
+// (or paste into Firebase Console -> Firestore Database -> Rules -> Publish)
+//
+// Roles live in users/{uid}.role and are one of: admin, rescue, public.
+// These rules match how the app reads and writes data today:
+//   users     -> AuthContext reads the signed-in user's own profile
+//   reports   -> PublicDashboard lists + creates, AdminDashboard lists + updates
+//   missions  -> RescueDashboard lists, creates and deletes
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function profilePath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function hasProfile() {
+      return signedIn() && exists(profilePath());
+    }
+
+    // Same normalisation as AuthContext: trim + lower-case.
+    function role() {
+      return get(profilePath()).data.get('role', '').trim().lower();
+    }
+
+    function isAdmin() {
+      return hasProfile() && role() == 'admin';
+    }
+
+    function isRescueOrAdmin() {
+      return hasProfile() && role() in ['rescue', 'admin'];
+    }
+
+    // Profiles. Everyone can read their own (needed to load the role at login).
+    // Only admins can create or change profiles, so nobody can promote
+    // themselves by writing role: "admin" to their own document.
+    match /users/{userId} {
+      allow read: if (signedIn() && request.auth.uid == userId) || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Incident reports. Any user with a profile can see the live feed and file
+    // a new report; only admins can assign teams, change status or delete.
+    match /reports/{reportId} {
+      allow read: if hasProfile();
+      allow create: if hasProfile()
+                    && request.resource.data.status == 'Pending'
+                    && request.resource.data.createdAt == request.time;
+      allow update, delete: if isAdmin();
+    }
+
+    // Rescue missions. Rescue teams and admins only.
+    match /missions/{missionId} {
+      allow read, write: if isRescueOrAdmin();
+    }
+
+    // Anything not matched above is denied by default.
+  }
+}
