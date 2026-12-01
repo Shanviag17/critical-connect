@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { db } from "../firebase";
+import { useAuth } from "../context/AuthContext";
 import {
   collection,
   addDoc,
@@ -33,9 +34,11 @@ export default function PublicDashboard() {
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const logout = () => {
-    localStorage.removeItem("role");
-    navigate("/");
+  const { logout: signOutUser } = useAuth();
+
+  const logout = async () => {
+    await signOutUser();
+    navigate("/", { replace: true });
   };
 
   // 🔴 LIVE FIRESTORE LISTENER (FIXED)

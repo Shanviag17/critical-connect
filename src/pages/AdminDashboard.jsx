@@ -12,8 +12,10 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { useEffect, useState } from "react";
+import { useAuth } from "../context/AuthContext";
 export default function AdminDashboard() {
   const navigate = useNavigate();
+  const { logout: signOutUser } = useAuth();
   const [reports, setReports] = useState([]);
 const [selectedTeam, setSelectedTeam] = useState({});
 const [searchTerm, setSearchTerm] = useState("");
@@ -63,9 +65,9 @@ useEffect(() => {
 
   return () => unsubscribe();
 }, []);
-  const logout = () => {
-    localStorage.removeItem("role");
-    navigate("/");
+  const logout = async () => {
+    await signOutUser();
+    navigate("/", { replace: true });
   };
 const activeDisasters = reports.length;
 

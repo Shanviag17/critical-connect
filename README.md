@@ -53,6 +53,28 @@ Built with scalability and real-world usability in mind, Critical Connect combin
 
 ---
 
+## 🔐 Firebase Setup
+
+### User roles
+
+Every account needs a profile document in Firestore at `users/{uid}` with a `role` field set to `admin`, `rescue` or `public`. The uid is listed in Firebase Console → Authentication.
+
+An account without a profile can sign in but cannot open any dashboard. The login page shows the uid that needs a profile. Only admins can create or change profiles, so create the first admin's profile in Firebase Console → Firestore Database (console edits are not subject to security rules).
+
+### Security rules
+
+Firestore access is defined in [`firestore.rules`](firestore.rules). Deploy them after cloning, and again whenever they change:
+
+```bash
+npm install -g firebase-tools
+firebase login
+firebase deploy --only firestore:rules
+```
+
+Alternatively, paste the file into Firebase Console → Firestore Database → Rules and click Publish.
+
+---
+
 ## 🎯 Project Impact
 
 Critical Connect was built to address one of the biggest challenges during disasters: delayed communication and inefficient coordination.

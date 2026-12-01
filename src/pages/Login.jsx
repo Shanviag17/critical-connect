@@ -1,15 +1,50 @@
 import { useState } from "react";
-import { signInWithEmailAndPassword } from "firebase/auth";
+import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { auth } from "../firebase";
-import { useNavigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import {
+  AUTH_ERROR_MESSAGES,
+  PROFILE_ERROR_MESSAGES,
+} from "../context/authMessages";
 
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState("admin");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  // Set once signInWithEmailAndPassword succeeds; the redirect then waits for
+  // AuthContext to load the user's role from Firestore.
+  const [signedIn, setSignedIn] = useState(false);
 
-  const navigate = useNavigate();
+  const {
+    user,
+    role: userRole,
+    profileError,
+    loading: authLoading,
+  } = useAuth();
+
+  const profileReady = signedIn && !authLoading && Boolean(user);
+
+  // The role card is only a preference. Access is decided by the role stored
+  // in Firestore: admins may open any dashboard, everyone else gets their own.
+  let destination = null;
+  if (profileReady && userRole) {
+    destination =
+      userRole === "admin" || userRole === role ? `/${role}` : `/${userRole}`;
+  }
+
+  const profileMessage =
+    profileReady && !userRole
+      ? PROFILE_ERROR_MESSAGES[profileError ?? "unknown"].replace(
+          "{uid}",
+          user.uid
+        )
+      : null;
+
+  const errorMessage = error ?? profileMessage;
+  const busy = loading || (signedIn && !profileReady);
 
   const roles = [
     {
@@ -46,24 +81,43 @@ export default function Login() {
   ];
 
   const login = async () => {
-    if (!email || !password) {
-      alert("Please enter email and password");
+    if (busy) return;
+
+    const trimmedEmail = email.trim();
+    setSignedIn(false);
+
+    if (!trimmedEmail || !password) {
+      setError("Please enter your email and password.");
       return;
     }
 
-    try {
-      setLoading(true);
-      await signInWithEmailAndPassword(auth, email, password);
+    setError(null);
+    setLoading(true);
 
-      if (role === "admin") navigate("/admin");
-      else if (role === "rescue") navigate("/rescue");
-      else navigate("/public");
+    try {
+      // Firebase persists sessions across reloads. Without this, a failed
+      // attempt (400 from accounts:signInWithPassword) leaves the previous
+      // user signed in and the app keeps loading their profile.
+      if (auth.currentUser) {
+        await signOut(auth);
+      }
+
+      await signInWithEmailAndPassword(auth, trimmedEmail, password);
+      setSignedIn(true);
     } catch (err) {
-      alert(err.code);
+      console.error("AUTH ERROR:", err.code, err.message);
+      setError(
+        AUTH_ERROR_MESSAGES[err.code] ??
+          `Sign-in failed (${err.code ?? "unknown error"}).`
+      );
     } finally {
       setLoading(false);
     }
   };
+
+  if (destination) {
+    return <Navigate to={destination} replace />;
+  }
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-slate-950 text-white">
@@ -209,12 +263,21 @@ export default function Login() {
                 />
               </div>
 
+              {errorMessage && (
+                <p
+                  role="alert"
+                  className="rounded-2xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+                >
+                  {errorMessage}
+                </p>
+              )}
+
               <button
                 onClick={login}
-                disabled={loading}
+                disabled={busy}
                 className="w-full rounded-2xl bg-gradient-to-r from-green-600 to-emerald-500 py-3.5 font-bold text-white shadow-xl shadow-green-900/30 transition hover:scale-[1.02] hover:from-green-500 hover:to-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {loading ? "Authenticating..." : "Enter Command Center"}
+                {busy ? "Authenticating..." : "Enter Command Center"}
               </button>
             </div>
 
